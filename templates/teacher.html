@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>問題雷達・老師</title>
+<style>
+  body { font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; margin: 0; background: #f6f7f9; color: #222; }
+  header { background: #202124; color: #fff; padding: 12px 20px; display: flex; gap: 16px; align-items: baseline; }
+  header h1 { font-size: 20px; margin: 0; }
+  #conn { font-size: 13px; color: #9aa0a6; }
+  main { padding: 16px 20px; }
+  .alert { background: #fce8e6; border-left: 6px solid #c5221f; padding: 12px 16px; margin-bottom: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; }
+  th, td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 16px; }
+  th { background: #f1f3f4; font-size: 14px; color: #555; }
+  td.seat { font-size: 22px; font-weight: bold; }
+  tr.helping { background: #e6f4ea; }
+  tr.overdue td.wait { color: #c5221f; font-weight: bold; }
+  button { padding: 6px 12px; font-size: 14px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+  .empty { text-align: center; color: #888; padding: 40px; }
+  .note { color: #666; font-size: 14px; }
+</style>
+</head>
+<body>
+<header><h1>問題雷達</h1><span id="count"></span><span id="conn">連線中…</span><a href="/stats" target="_blank" style="margin-left:auto;color:#8ab4f8">統計</a></header>
+<main>
+  <div id="alerts"></div>
+  <table>
+    <thead><tr><th>座位</th><th>問題</th><th>等待</th><th>狀態</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<script>
+const OVERDUE_SEC = {{ overdue_min }} * 60;
+let reqs = new Map(), alerts = new Map(), offset = 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now = () => Date.now() / 1000 + offset;
+
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(); o.frequency.value = 880; o.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.2);
+  } catch (e) {}
+}
+
+function fmt(sec) { sec = Math.max(0, Math.floor(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
+
+function render() {
+  const list = [...reqs.values()].filter(r => r.status === 'waiting' || r.status === 'helping')
+    .sort((a, b) => a.created_at - b.created_at);
+  $('count').textContent = `等待 ${list.filter(r => r.status === 'waiting').length}・處理中 ${list.filter(r => r.status === 'helping').length}`;
+  $('rows').innerHTML = list.length ? list.map(r => {
+    const wait = now() - r.created_at;
+    const cls = r.status + (r.status === 'waiting' && wait >= OVERDUE_SEC ? ' overdue' : '');
+    const btn = r.status === 'waiting'
+      ? `<button onclick="setStatus(${r.id},'helping')">前往處理</button>`
+      : `<button onclick="setStatus(${r.id},'resolved')">已解決</button> <button onclick="setStatus(${r.id},'waiting')">退回</button>`;
+    return `<tr class="${cls}"><td class="seat">${esc(r.seat)}</td>
+      <td>${esc(r.category)}${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}</td>
+      <td class="wait">${fmt(wait)}</td><td>${r.status === 'waiting' ? '等待中' : '處理中'}</td><td>${btn}</td></tr>`;
+  }).join('') : '<tr><td colspan="5" class="empty">目前沒有人求助</td></tr>';
+  $('alerts').innerHTML = [...alerts.values()].map(a =>
+    `<div class="alert"><div><b>群體問題：${esc(a.category)}</b>　${a.seats.length} 個座位：${a.seats.map(esc).join('、')}<br>
+     <span class="note">可能是全班共通的問題，考慮直接對全班說明</span></div>
+     <button onclick="dismiss(${a.id})">知道了</button></div>`).join('');
+}
+
+async function setStatus(id, status) {
+  await fetch(`/api/requests/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+}
+async function dismiss(id) { await fetch(`/api/alerts/${id}/dismiss`, { method: 'POST' }); }
+
+async function load() {
+  const j = await (await fetch('/api/requests')).json();
+  offset = j.server_time - Date.now() / 1000;
+  reqs = new Map(j.requests.map(r => [r.id, r]));
+  alerts = new Map(j.alerts.map(a => [a.id, a]));
+  render();
+}
+
+function connect() {
+  const es = new EventSource('/api/stream');
+  es.onopen = () => { $('conn').textContent = '即時連線中'; load(); };
+  es.onerror = () => { $('conn').textContent = '連線中斷，重新連線中…'; };
+  es.addEventListener('created', e => { const r = JSON.parse(e.data); reqs.set(r.id, r); beep(); render(); });
+  es.addEventListener('updated', e => { const r = JSON.parse(e.data); reqs.set(r.id, r); render(); });
+  es.addEventListener('overdue', e => { const r = JSON.parse(e.data); reqs.set(r.id, r); beep(); render(); });
+  es.addEventListener('alert', e => { const a = JSON.parse(e.data); alerts.set(a.id, a); beep(); render(); });
+  es.addEventListener('alert_dismissed', e => { alerts.delete(JSON.parse(e.data).id); render(); });
+}
+connect();
+setInterval(render, 1000);
+</script>
+</body>
+</html>

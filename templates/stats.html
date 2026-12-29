@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>問題雷達・統計</title>
+<style>
+  body { font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; margin: 0; background: #f6f7f9; color: #222; }
+  header { background: #202124; color: #fff; padding: 12px 20px; }
+  header h1 { font-size: 20px; margin: 0; }
+  main { padding: 16px; max-width: 900px; margin: 0 auto; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .tile { background: #fff; border-radius: 8px; padding: 10px 12px; }
+  .tile b { display: block; font-size: 26px; }
+  .tile span { font-size: 13px; color: #666; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .row a { padding: 8px 12px; border-radius: 18px; background: #fff; border: 1px solid #ddd; color: #222; text-decoration: none; font-size: 15px; }
+  .row a.on { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+  img { width: 100%; background: #fff; border-radius: 8px; margin-top: 6px; }
+  .warn { background: #fff4e5; padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+  @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header><h1>問題雷達・統計</h1></header>
+<main>
+  <div class="tiles">
+    <div class="tile"><b>{{ summary.total }}</b><span>求助總數</span></div>
+    <div class="tile"><b>{{ summary.resolved }}</b><span>已解決</span></div>
+    <div class="tile"><b>{{ summary.avg_wait }}</b><span>平均等待（分）</span></div>
+    <div class="tile"><b>{{ summary.alerts }}</b><span>群體警示</span></div>
+  </div>
+  <div class="row">
+    {% for k, v in charts.items() %}<a href="?chart={{ k }}&range={{ rng }}" class="{{ 'on' if k == chart }}">{{ v }}</a>{% endfor %}
+  </div>
+  <div class="row">
+    {% for k, v in ranges.items() %}<a href="?chart={{ chart }}&range={{ k }}" class="{{ 'on' if k == rng }}">{{ v }}</a>{% endfor %}
+  </div>
+  {% if not font_ok %}<p class="warn">Pi 上沒有中文字型，圖上的中文會變方框。請執行：sudo apt install fonts-noto-cjk，再重啟 server。</p>{% endif %}
+  <img src="/stats/chart/{{ chart }}.png?range={{ rng }}&t={{ now }}" alt="{{ charts[chart] }}">
+</main>
+</body>
+</html>

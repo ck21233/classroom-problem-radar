@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>課堂求助</title>
+<style>
+  body { font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; max-width: 520px; margin: 40px auto; padding: 0 16px; color: #222; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  .seat { color: #666; margin-bottom: 24px; }
+  .cats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .cats button { padding: 14px 8px; font-size: 16px; border: 2px solid #ccc; background: #fff; border-radius: 8px; cursor: pointer; }
+  .cats button.on { border-color: #1a73e8; background: #e8f0fe; }
+  textarea { width: 100%; box-sizing: border-box; font-size: 15px; padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
+  .primary { width: 100%; margin-top: 12px; padding: 14px; font-size: 18px; border: 0; border-radius: 8px; background: #1a73e8; color: #fff; cursor: pointer; }
+  .primary:disabled { background: #9bb8e8; cursor: default; }
+  .status { padding: 20px; border-radius: 12px; text-align: center; font-size: 18px; }
+  .waiting { background: #fff4e5; }
+  .helping { background: #e6f4ea; }
+  .link { background: none; border: 0; color: #c5221f; margin-top: 12px; cursor: pointer; font-size: 15px; }
+  .err { color: #c5221f; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<h1>課堂求助</h1>
+<div class="seat">座位：{{ seat }}</div>
+
+<div id="form">
+  <p>遇到什麼問題？</p>
+  <div class="cats">
+    {% for c in categories %}<button type="button" data-cat="{{ c }}">{{ c }}</button>{% endfor %}
+  </div>
+  <textarea id="note" rows="2" maxlength="200" placeholder="補充說明（可不填）"></textarea>
+  <div class="err" id="err"></div>
+  <button class="primary" id="send" disabled>舉手求助</button>
+</div>
+
+<div id="state" hidden>
+  <div class="status" id="box"></div>
+  <div style="text-align:center"><button class="link" id="cancel">問題解決了，取消求助</button></div>
+</div>
+
+<script>
+let cat = null, current = null;
+const $ = id => document.getElementById(id);
+
+document.querySelectorAll('.cats button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.cats button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); cat = b.dataset.cat; $('send').disabled = false;
+});
+
+$('send').onclick = async () => {
+  $('send').disabled = true; $('err').textContent = '';
+  const r = await fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category: cat, note: $('note').value }) });
+  const j = await r.json();
+  if (!r.ok) { $('err').textContent = j.error || '送出失敗'; $('send').disabled = false; return; }
+  refresh();
+};
+
+$('cancel').onclick = async () => {
+  if (!current) return;
+  await fetch(`/api/requests/${current.id}/cancel`, { method: 'POST' });
+  refresh();
+};
+
+async function refresh() {
+  try {
+    const j = await (await fetch('/api/me')).json();
+    current = j.request;
+    $('form').hidden = !!current; $('state').hidden = !current;
+    if (current) {
+      const box = $('box');
+      box.className = 'status ' + current.status;
+      box.textContent = current.status === 'helping'
+        ? '老師正在過來，請稍候'
+        : `已送出「${current.category}」，前面還有 ${j.ahead} 位`;
+    } else {
+      $('send').disabled = !cat;
+    }
+  } catch (e) { /* 網路短暫中斷，下次再試 */ }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[Unit]
+Description=電腦教室即時問題雷達
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rpi5-05
+WorkingDirectory=/home/rpi5-05/workspace_FINAL
+ExecStart=/usr/bin/python3 /home/rpi5-05/workspace_FINAL/app.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

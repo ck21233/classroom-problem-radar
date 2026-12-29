@@ -1,0 +1,3 @@
+flask>=2.2
+# 選配：用 LCD 時才需要（sudo apt install python3-smbus2 或 pip install smbus2）
+# smbus2
